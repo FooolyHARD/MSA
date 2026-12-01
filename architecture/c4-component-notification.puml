@@ -1,0 +1,37 @@
+@startuml
+!include vendor/C4-PlantUML/C4_Component.puml
+skinparam backgroundColor #FFFFFF
+skinparam shadowing false
+skinparam nodesep 65
+skinparam ranksep 100
+LAYOUT_LEFT_RIGHT()
+Container(gateway, "API Gateway", "Envoy", "Вход в API сервиса")
+ContainerQueue(kafka, "Kafka", "Apache Kafka", "Команды и события")
+System_Ext(sms, "SMS-провайдер", "SMS и статусы доставки")
+System_Ext(email, "Email-провайдер", "Email и статусы доставки")
+ContainerDb(db, "Notification DB", "PostgreSQL", "Приватные данные сервиса")
+Container_Boundary(scope, "Notification Service [A]") {
+ Component(api, "Notification API", "Java / Spring MVC", "Предпочтения, история и повторы")
+ Component(ingest, "Request Consumer", "Java / Kafka consumer", "Дедупликация, TTL и формирование задания")
+ Component(render, "Template Renderer", "Java application module", "Шаблон и разрешённые параметры")
+ Component(delivery, "Delivery Worker / ACL", "HTTPS adapters", "Независимые очереди SMS/email и backoff")
+ Component(callback, "Delivery Callback", "HTTPS handler", "Проверка статуса провайдера")
+ Component(events, "Result Publisher", "Java / Kafka producer", "Результат доставки из outbox")
+}
+Rel(gateway, api, "Вызывает API", "HTTPS / REST")
+Rel(api, db, "История, шаблоны, настройки", "SQL")
+Rel(kafka, ingest, "OTP и события поездки / платежа", "Kafka")
+Rel(ingest, db, "Inbox и задание", "SQL")
+Rel(delivery, db, "Выбирает задания в пределах TTL", "SQL")
+Rel(delivery, render, "Готовит сообщение", "In-process")
+Rel(render, db, "Читает шаблон / предпочтения", "SQL")
+Rel(delivery, sms, "Отправляет SMS", "HTTPS API")
+Rel(delivery, email, "Отправляет письмо", "HTTPS API")
+Rel(sms, callback, "Статус доставки", "HTTPS API")
+Rel(email, callback, "Статус доставки", "HTTPS API")
+Rel(callback, db, "Сохраняет попытку и outbox", "SQL")
+Rel(events, db, "Читает outbox", "SQL")
+Rel(events, kafka, "Публикует результат", "Kafka")
+
+SHOW_LEGEND()
+@enduml

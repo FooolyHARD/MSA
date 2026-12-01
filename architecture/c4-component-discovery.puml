@@ -1,0 +1,32 @@
+@startuml
+!include vendor/C4-PlantUML/C4_Component.puml
+skinparam backgroundColor #FFFFFF
+skinparam shadowing false
+skinparam nodesep 65
+skinparam ranksep 100
+LAYOUT_LEFT_RIGHT()
+Container(gateway, "API Gateway", "Envoy", "Вход в API сервиса")
+ContainerQueue(kafka, "Kafka", "Apache Kafka", "Команды и события")
+Container(fleet, "Fleet Service [B]", "Java 21 / Spring Boot", "Парк, резерв, команды замку и телеметрия")
+Container(geo, "Geo Service [B]", "Java 21 / Spring Boot", "Версионированные зоны и правила парковки")
+Container(pricing, "Pricing Service [C]", "Java 21 / Spring Boot", "Тарифы, версии и котировки")
+ContainerDb(db, "Discovery DB", "PostGIS / Redis", "Приватные данные сервиса")
+Container_Boundary(scope, "Discovery Service [B]") {
+ Component(api, "Discovery API", "Java / Spring MVC", "Поиск, карта, карточки и парковки")
+ Component(query, "Geo Query Engine", "Java application module", "Радиус, bbox, фильтры, ранжирование и кластеры")
+ Component(projection, "Projection Builder", "Java / Kafka consumer", "Версии, свежесть, дедупликация и индекс")
+ Component(rebuild, "Index Recovery", "Java scheduled worker", "Снимок, replay и атомарная смена индекса")
+}
+Rel(gateway, api, "Вызывает API", "HTTPS / REST")
+Rel(api, query, "Параметры поиска", "In-process")
+Rel(query, db, "Читает геоиндекс", "SQL")
+Rel(kafka, projection, "Парк, зоны и тарифы", "Kafka")
+Rel(projection, db, "Обновляет проекции", "SQL")
+Rel(api, rebuild, "Административная задача", "In-process")
+Rel(rebuild, fleet, "Читает снимок парка", "HTTPS API")
+Rel(rebuild, geo, "Читает снимок зон", "HTTPS API")
+Rel(rebuild, pricing, "Читает снимок тарифов", "HTTPS API")
+Rel(rebuild, db, "Строит новую версию индекса", "SQL")
+
+SHOW_LEGEND()
+@enduml

@@ -1,0 +1,35 @@
+@startuml
+!include vendor/C4-PlantUML/C4_Component.puml
+skinparam backgroundColor #FFFFFF
+skinparam shadowing false
+skinparam nodesep 65
+skinparam ranksep 100
+LAYOUT_LEFT_RIGHT()
+
+Person(rider, "Арендатор", "Пользователь приложения")
+Container(gateway, "API Gateway", "Envoy", "API платформы")
+System_Ext(s3, "S3-совместимое хранилище", "Загрузка фото")
+System_Ext(yookassa, "ЮKassa", "Подтверждение платежа пользователем")
+Container_Boundary(scope, "Мобильное приложение") {
+ Component(ui, "Навигация / UI", "Flutter widgets", "Профиль, карта, поездка и оплата")
+ Component(map, "Map Search", "Dart module", "Фильтры, тайлы, парковки и карточки")
+ Component(trip, "Trip Client", "Dart state machine", "Старт, статус, завершение и повторы")
+ Component(camera, "Photo Upload", "Camera / HTTPS client", "Камера, upload intent и загрузка")
+ Component(payment, "Payment Confirmation", "Redirect / SDK adapter", "Пользовательское подтверждение ЮKassa")
+ Component(http, "API / Session Client", "HTTPS / secure storage", "JWT, refresh и ключи идемпотентности")
+}
+Rel(rider, ui, "Ищет самокат и управляет поездкой")
+Rel(ui, map, "Устанавливает фильтры", "In-process")
+Rel(ui, trip, "Начинает / завершает", "In-process")
+Rel(ui, payment, "Подтверждает платёж", "In-process")
+Rel(trip, camera, "Запрашивает фото парковки", "In-process")
+Rel(map, http, "Вызывает Discovery API", "In-process")
+Rel(trip, http, "Вызывает Rental API", "In-process")
+Rel(camera, http, "Получает upload intent и подтверждает фото", "In-process")
+Rel(payment, http, "Получает данные подтверждения из Billing", "In-process")
+Rel(http, gateway, "Вызывает API с токеном и ключом операции", "HTTPS / REST")
+Rel(camera, s3, "Загружает фото по временной ссылке", "HTTPS PUT")
+Rel(payment, yookassa, "Открывает пользовательское подтверждение", "HTTPS / redirect")
+
+SHOW_LEGEND()
+@enduml

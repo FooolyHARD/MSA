@@ -1,50 +1,46 @@
 @startuml
+!include vendor/C4-PlantUML/C4_Component.puml
 skinparam backgroundColor #FFFFFF
 skinparam shadowing false
 skinparam nodesep 65
 skinparam ranksep 100
-skinparam defaultFontSize 15
-skinparam ArrowFontSize 13
-left to right direction
-
-rectangle "API Gateway\n[Container]" as gateway #EEEEEE
-rectangle "Fleet Service\n[Container]\nРезервы и управление замком" as fleet #EEEEEE
-rectangle "Customer / Pricing / Geo\n[Containers]\nДопуск, тарифы, геополитики" as policies #EEEEEE
-queue "Kafka\n[Container: message broker]" as kafka #FFF0CC
-database "Rental DB\n[Container: private database]\nПоездки, saga, снимки, inbox/outbox" as db
-
-package "Rental Service [Container: application]" {
- rectangle "Trip API\n[Component: REST controller]\nНачать, завершить, получить поездку" as api #DCEBFF
- rectangle "Trip Application Service\n[Component: application logic]\nПроверки, идемпотентность, транзакции" as app #DCEBFF
- rectangle "Rental Process Manager\n[Component: saga]\nСохранение шагов, компенсации и сверка" as saga #DCEBFF
- rectangle "Trip Domain\n[Component: domain model]\nСостояния поездки, стоимость и штрафы" as domain #DCEBFF
- rectangle "Policy Resolver\n[Component: domain adapter]\nСвежие проекции или API владельцев" as resolver #DCEBFF
- rectangle "Fleet Client\n[Component: REST adapter]\nРезерв и продление lease" as client #DCEBFF
- rectangle "Event Consumer\n[Component: Kafka adapter]\nInbox, версии событий и проекции" as consumer #DCEBFF
- rectangle "Recovery Worker\n[Component: background worker]\nТаймеры и зависшие процессы" as recovery #DCEBFF
- rectangle "Rental Persistence\n[Component: repositories / unit of work]\nАтомарно: агрегаты, inbox и outbox" as persistence #DCEBFF
- rectangle "Outbox Publisher\n[Component: background worker]\nПовторяемая публикация команд и фактов" as publisher #DCEBFF
+LAYOUT_LEFT_RIGHT()
+Container(gateway, "API Gateway", "Envoy", "Вход в API сервиса")
+ContainerQueue(kafka, "Kafka", "Apache Kafka", "Команды и события")
+Container(fleet, "Fleet Service [B]", "Java 21 / Spring Boot", "Парк, резерв, команды замку и телеметрия")
+Container(customer, "Customer Service [A]", "Java 21 / Spring Boot", "Пользователи, допуски, сессии и OTP")
+Container(pricing, "Pricing Service [C]", "Java 21 / Spring Boot", "Тарифы, версии и котировки")
+Container(geo, "Geo Service [B]", "Java 21 / Spring Boot", "Версионированные зоны и правила парковки")
+System_Ext(s3, "S3-совместимое хранилище", "Приватные фото парковки")
+ContainerDb(db, "Rental DB", "PostgreSQL", "Приватные данные сервиса")
+Container_Boundary(scope, "Rental Service [A]") {
+ Component(api, "Trip / Admin API", "Java / Spring MVC", "Поездки, фото и принудительное завершение")
+ Component(saga, "Rental Process Manager", "Java application module", "Старт, завершение, компенсации и сверка")
+ Component(domain, "Trip Domain", "Java domain module", "Состояния, стоимость, штрафы и аудит")
+ Component(policy, "Policy Resolver", "Java adapter", "Свежие снимки / API допуска, тарифов и зон")
+ Component(photos, "Photo Evidence", "S3 adapter / worker", "Presigned URL, проверка и ретенция")
+ Component(consumer, "Event Consumer", "Java / Kafka consumer", "Inbox, ACK замка и результаты оплаты")
+ Component(recovery, "Recovery / Outbox", "Java scheduled workers", "Таймеры, сверка и публикация")
 }
+Rel(gateway, api, "Вызывает API", "HTTPS / REST")
+Rel(api, saga, "Команды поездки", "In-process")
+Rel(api, photos, "Ссылки и метаданные", "In-process")
+Rel(saga, domain, "Применяет переходы", "In-process")
+Rel(saga, policy, "Проверяет условия", "In-process")
+Rel(policy, customer, "Уточняет допуск", "HTTPS API")
+Rel(policy, pricing, "Получает котировку", "HTTPS API")
+Rel(policy, geo, "Проверяет зону", "HTTPS API")
+Rel(saga, fleet, "Резервирует / сверяет", "HTTPS API")
+Rel(photos, s3, "PUT/HEAD/GET и удаление", "S3 API / HTTPS")
+Rel(photos, db, "Photo и статус проверки", "SQL")
+Rel(domain, db, "Trip, Fine, Audit и outbox", "SQL")
+Rel(policy, db, "Локальные снимки", "SQL")
+Rel(kafka, consumer, "Подтверждения и версии", "Kafka")
+Rel(consumer, db, "Inbox и проекции", "SQL")
+Rel(consumer, saga, "Продвигает процесс", "In-process")
+Rel(recovery, db, "Таймеры и outbox", "SQL")
+Rel(recovery, saga, "Сверка / повтор", "In-process")
+Rel(recovery, kafka, "Команды и факты поездки", "Kafka")
 
-gateway --> api : REST / HTTPS
-api --> app : Команды и запросы
-app --> resolver : Допуск, котировка, зона
-resolver --> policies : REST при необходимости
-resolver --> persistence : Локальные версии
-app --> saga : Начать / завершить процесс
-app --> domain : История, отмена штрафа
-saga --> domain : Переходы и расчёт
-saga --> client : Получить / продлить резерв
-client --> fleet : REST / HTTPS
-saga --> persistence : Состояние и исходящие команды
-app --> persistence : Ключ запроса и результат
-domain -[hidden]down-> persistence
-kafka --> consumer : Результаты замка и оплаты;\nполитики и телеметрия
-consumer --> persistence : Inbox и проекции
-consumer --> saga : Новое подтверждение
-recovery --> persistence : Просроченные операции
-recovery --> saga : Продолжить / сверить / компенсировать
-persistence --> db : SQL: локальные транзакции
-publisher --> db : Читать outbox / отмечать публикацию
-publisher --> kafka : Команды Fleet/Billing;\nначисления и события поездки
+SHOW_LEGEND()
 @enduml

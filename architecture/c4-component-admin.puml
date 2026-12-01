@@ -1,0 +1,30 @@
+@startuml
+!include vendor/C4-PlantUML/C4_Component.puml
+skinparam backgroundColor #FFFFFF
+skinparam shadowing false
+skinparam nodesep 65
+skinparam ranksep 100
+LAYOUT_LEFT_RIGHT()
+
+Person(operator, "Оператор", "Сотрудник с ограниченными scopes")
+Container(gateway, "API Gateway", "Envoy", "Административные API")
+System_Ext(s3, "S3-совместимое хранилище", "Приватные фото парковки")
+Container_Boundary(scope, "Панель оператора") {
+ Component(ui, "Admin UI", "React / TypeScript", "Навигация и ограничения интерфейса по роли")
+ Component(support, "Rental Support", "React / TypeScript module", "Инциденты, фото, finish и корректировки")
+ Component(fleet, "Fleet / Policy Console", "React / TypeScript module", "Парк, тарифы, зоны и публикация")
+ Component(ops, "Payments / Delivery Console", "React / TypeScript module", "Сверка платежей, возвраты и доставка")
+ Component(http, "Admin API Client", "HTTPS client", "Токен, expectedVersion и ключ операции")
+}
+Rel(operator, ui, "Администрирует и решает инциденты")
+Rel(ui, support, "Открывает поездку", "In-process")
+Rel(ui, fleet, "Управляет конфигурацией", "In-process")
+Rel(ui, ops, "Разбирает оплату и доставку", "In-process")
+Rel(support, http, "Передаёт решение с причиной и доказательствами", "In-process")
+Rel(fleet, http, "Изменяет черновики / состояние парка", "In-process")
+Rel(ops, http, "Запрашивает сверку / возврат / повтор", "In-process")
+Rel(http, gateway, "Вызывает admin API; права проверяет сервер", "HTTPS / REST")
+Rel(support, s3, "Читает проверенное фото по ссылке Rental", "HTTPS GET")
+
+SHOW_LEGEND()
+@enduml

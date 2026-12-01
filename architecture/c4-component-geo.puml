@@ -1,0 +1,26 @@
+@startuml
+!include vendor/C4-PlantUML/C4_Component.puml
+skinparam backgroundColor #FFFFFF
+skinparam shadowing false
+skinparam nodesep 65
+skinparam ranksep 100
+LAYOUT_LEFT_RIGHT()
+Container(gateway, "API Gateway", "Envoy", "Вход в API сервиса")
+ContainerQueue(kafka, "Kafka", "Apache Kafka", "Команды и события")
+ContainerDb(db, "Geo DB", "PostGIS", "Приватные данные сервиса")
+Container_Boundary(scope, "Geo Service [B]") {
+ Component(api, "Geo API", "Java / Spring MVC", "Проверки, зоны и публикация")
+ Component(policy, "Geo Policy Engine", "Java domain module", "Пересечения, приоритеты, парковка и точность")
+ Component(version, "Zone Version Manager", "Java application module", "Черновики и действующие снимки")
+ Component(events, "Outbox Publisher", "Java / Kafka producer", "Версии зон для проекций")
+}
+Rel(gateway, api, "Вызывает API", "HTTPS / REST")
+Rel(api, policy, "Проверяет точку / маршрут", "In-process")
+Rel(api, version, "Редактирует / публикует", "In-process")
+Rel(policy, db, "Читает геометрию версии", "SQL")
+Rel(version, db, "Сохраняет версии и outbox", "SQL")
+Rel(events, db, "Читает outbox", "SQL")
+Rel(events, kafka, "Публикует GeofencePublished", "Kafka")
+
+SHOW_LEGEND()
+@enduml

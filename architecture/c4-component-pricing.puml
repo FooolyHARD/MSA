@@ -1,0 +1,26 @@
+@startuml
+!include vendor/C4-PlantUML/C4_Component.puml
+skinparam backgroundColor #FFFFFF
+skinparam shadowing false
+skinparam nodesep 65
+skinparam ranksep 100
+LAYOUT_LEFT_RIGHT()
+Container(gateway, "API Gateway", "Envoy", "Вход в API сервиса")
+ContainerQueue(kafka, "Kafka", "Apache Kafka", "Команды и события")
+ContainerDb(db, "Pricing DB", "PostgreSQL", "Приватные данные сервиса")
+Container_Boundary(scope, "Pricing Service [C]") {
+ Component(api, "Pricing API", "Java / Spring MVC", "Тарифы, котировки и администрирование")
+ Component(version, "Tariff Publisher", "Java domain module", "Черновики, периоды действия и версии")
+ Component(quote, "Quote Calculator", "Java domain module", "Цена, округление и срок котировки")
+ Component(events, "Outbox Publisher", "Java / Kafka producer", "Опубликованные условия потребителям")
+}
+Rel(gateway, api, "Вызывает API", "HTTPS / REST")
+Rel(api, version, "Изменяет / публикует", "In-process")
+Rel(api, quote, "Запрашивает котировку", "In-process")
+Rel(version, db, "Сохраняет версии и outbox", "SQL")
+Rel(quote, db, "Читает тариф, сохраняет котировку", "SQL")
+Rel(events, db, "Читает outbox", "SQL")
+Rel(events, kafka, "Публикует TariffPublished", "Kafka")
+
+SHOW_LEGEND()
+@enduml

@@ -1,0 +1,33 @@
+@startuml
+!include vendor/C4-PlantUML/C4_Component.puml
+skinparam backgroundColor #FFFFFF
+skinparam shadowing false
+skinparam nodesep 65
+skinparam ranksep 100
+LAYOUT_LEFT_RIGHT()
+Container(gateway, "API Gateway", "Envoy", "Вход в API сервиса")
+ContainerQueue(kafka, "Kafka", "Apache Kafka", "Команды и события")
+System_Ext(devices, "Устройства самокатов", "Замок и телеметрия")
+ContainerDb(db, "Fleet DB", "PostgreSQL / telemetry", "Приватные данные сервиса")
+Container_Boundary(scope, "Fleet Service [B]") {
+ Component(api, "Fleet API", "Java / Spring MVC", "Парк, резерв и администрирование")
+ Component(reserve, "Reservation Manager", "Java domain module", "Lease, fencing token и атомарный резерв")
+ Component(command, "Device Command Handler", "Java / Kafka consumer", "Дедупликация, порядок и сверка команд")
+ Component(acl, "Device ACL", "MQTT/TLS adapter", "Перевод протокола замка и телеметрии")
+ Component(events, "Outbox Publisher", "Java / Kafka producer", "Состояния, координаты и ACK")
+}
+Rel(gateway, api, "Вызывает API", "HTTPS / REST")
+Rel(api, reserve, "Резервирует / продлевает", "In-process")
+Rel(reserve, db, "Условная транзакция", "SQL")
+Rel(kafka, command, "Команды замку", "Kafka")
+Rel(command, reserve, "Проверяет fencing token", "In-process")
+Rel(command, acl, "Передаёт валидную команду", "In-process")
+Rel(acl, devices, "Отправляет команду", "MQTT/TLS")
+Rel(devices, acl, "Передаёт ACK / координаты", "MQTT/TLS")
+Rel(acl, db, "Сохраняет факты и outbox", "SQL")
+Rel(command, db, "Журнал команд / inbox", "SQL")
+Rel(events, db, "Читает outbox", "SQL")
+Rel(events, kafka, "Публикует результаты", "Kafka")
+
+SHOW_LEGEND()
+@enduml

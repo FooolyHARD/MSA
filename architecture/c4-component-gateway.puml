@@ -1,0 +1,41 @@
+@startuml
+!include vendor/C4-PlantUML/C4_Component.puml
+skinparam backgroundColor #FFFFFF
+skinparam shadowing false
+skinparam nodesep 65
+skinparam ranksep 100
+LAYOUT_LEFT_RIGHT()
+
+Container(mobile, "Мобильное приложение", "Flutter / Dart", "Клиентский API")
+Container(admin, "Панель оператора", "React / TypeScript", "Административный API")
+Container(customer, "Customer Service", "Java 21 / Spring Boot", "JWKS и пользовательские API")
+Container(rental, "Rental Service", "Java 21 / Spring Boot", "Поездки и фото")
+Container(fleet, "Fleet Service", "Java 21 / Spring Boot", "Парк и поддержка")
+Container(discovery, "Discovery Service", "Java 21 / Spring Boot", "Карта и поиск")
+Container(pricing, "Pricing Service", "Java 21 / Spring Boot", "Тарифы и котировки")
+Container(billing, "Billing Service", "Java 21 / Spring Boot", "Платежи и долг")
+Container(geo, "Geo Service", "Java 21 / Spring Boot", "Зоны и проверки")
+Container(notification, "Notification Service", "Java 21 / Spring Boot", "История и настройки уведомлений")
+Container_Boundary(scope, "API Gateway") {
+ Component(ingress, "HTTP Ingress", "Envoy listener", "TLS, requestId и предел тела")
+ Component(auth, "Token / Scope Filter", "Envoy JWT filter", "Проверка токена по кэшированным JWKS")
+ Component(limit, "Rate / Resource Limits", "Envoy filter", "Лимиты клиента, маршрута и пула")
+ Component(router, "Route / Timeout Policy", "Envoy routes / clusters", "Маршрутизация без бизнес-оркестрации")
+}
+Rel(mobile, ingress, "Вызывает клиентские маршруты", "HTTPS")
+Rel(admin, ingress, "Вызывает admin-маршруты", "HTTPS")
+Rel(ingress, auth, "Передаёт запрос", "In-process")
+Rel(auth, customer, "Обновляет публичные ключи", "HTTPS / JWKS")
+Rel(auth, limit, "Передаёт проверенный запрос; публичные пути по allowlist", "In-process")
+Rel(limit, router, "Применяет лимиты и тайм-ауты", "In-process")
+Rel(router, customer, "Маршрутизирует API", "HTTPS / REST")
+Rel(router, rental, "Маршрутизирует API", "HTTPS / REST")
+Rel(router, fleet, "Маршрутизирует API", "HTTPS / REST")
+Rel(router, discovery, "Маршрутизирует API", "HTTPS / REST")
+Rel(router, pricing, "Маршрутизирует API", "HTTPS / REST")
+Rel(router, billing, "Маршрутизирует API", "HTTPS / REST")
+Rel(router, geo, "Маршрутизирует API", "HTTPS / REST")
+Rel(router, notification, "Маршрутизирует API", "HTTPS / REST")
+
+SHOW_LEGEND()
+@enduml

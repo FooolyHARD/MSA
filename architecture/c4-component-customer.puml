@@ -1,0 +1,26 @@
+@startuml
+!include vendor/C4-PlantUML/C4_Component.puml
+skinparam backgroundColor #FFFFFF
+skinparam shadowing false
+skinparam nodesep 65
+skinparam ranksep 100
+LAYOUT_LEFT_RIGHT()
+Container(gateway, "API Gateway", "Envoy", "Вход в API сервиса")
+ContainerQueue(kafka, "Kafka", "Apache Kafka", "Команды и события")
+ContainerDb(db, "Customer DB", "PostgreSQL", "Приватные данные сервиса")
+Container_Boundary(scope, "Customer Service [A]") {
+ Component(api, "Customer API", "Java / Spring MVC", "Профили, сессии, согласия и блокировки")
+ Component(auth, "Identity / OTP", "Java application module", "Коды, JWT, refresh и проверка контактов")
+ Component(profile, "Customer Domain", "Java domain module", "Профиль и право аренды")
+ Component(events, "Outbox Publisher", "Java / Kafka producer", "Допуски и запросы OTP без потери")
+}
+Rel(gateway, api, "Вызывает API", "HTTPS / REST")
+Rel(api, auth, "Вход и контакты", "In-process")
+Rel(api, profile, "Профиль и ограничения", "In-process")
+Rel(auth, db, "Сохраняет хеш OTP и сессии", "SQL")
+Rel(profile, db, "Сохраняет профиль и outbox", "SQL")
+Rel(events, db, "Читает outbox", "SQL")
+Rel(events, kafka, "Публикует допуски / OTP", "Kafka")
+
+SHOW_LEGEND()
+@enduml

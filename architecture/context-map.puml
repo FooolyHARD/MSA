@@ -1,29 +1,47 @@
 @startuml
-
-title Context Map — сервис аренды самокатов
-
-left to right direction
 skinparam backgroundColor #FFFFFF
 skinparam shadowing false
-skinparam nodesep 60
-skinparam ranksep 90
-
-rectangle "Управление пользователями" as customer
-rectangle "Управление парком самокатов" as fleet
-rectangle "Поиск самокатов" as search
-rectangle "Управление поездками" as rental
-rectangle "Управление тарифами" as pricing
-rectangle "Управление оплатой" as payment
-rectangle "Управление геозонами" as geo
-
-customer --> rental : данные пользователя\nи право аренды
-fleet --> search : расположение и доступность\nсамокатов
-geo --> search : зоны для карты
-pricing --> rental : тарифные условия
-geo --> rental : правила движения\nи парковки
-rental --> fleet : резервирование, разблокировка\nи блокировка самоката
-fleet --> rental : подтверждение состояния замка\nи данные поездки
-rental --> payment : запрос авторизации\nи оплаты поездки / штрафа
-payment --> rental : результат авторизации\nи оплаты
-
+skinparam nodesep 70
+skinparam ranksep 110
+left to right direction
+rectangle "Customer\nПользователи и допуск [A]" as customer #DCEBFF
+rectangle "Fleet\nПарк, резерв и замок [B]\nACL устройств" as fleet #DCEBFF
+rectangle "Discovery\nПоиск и карта [B]" as discovery #DCEBFF
+rectangle "Rental\nПоездки, штрафы и фото [A]" as rental #DCEBFF
+rectangle "Pricing\nТарифы и котировки [C]" as pricing #DCEBFF
+rectangle "Billing\nПлатёжный учёт [C]\nACL ЮKassa" as billing #DCEBFF
+rectangle "Geo Policy\nЗоны и парковки [B]" as geo #DCEBFF
+rectangle "Communication\nNotification Service [A]\nACL каналов доставки" as notification #DCEBFF
+rectangle "ЮKassa\nВнешняя платёжная модель" as psp #EEEEEE
+rectangle "Устройства\nВнешняя модель оборудования" as device #EEEEEE
+rectangle "SMS-провайдер\nВнешняя модель доставки" as sms #EEEEEE
+rectangle "Email-провайдер\nВнешняя модель доставки" as email #EEEEEE
+rectangle "S3-совместимое хранилище\nВнешний контракт объектов" as s3 #EEEEEE
+customer --> rental : U → D; Customer/Supplier; OHS+PL\nправо аренды и версия допуска
+fleet --> rental : U → D; Customer/Supplier; OHS+PL\nрезерв, состояние замка и телеметрия
+fleet --> discovery : U → D; Conformist; PL\nпозиции и доступность
+geo --> discovery : U → D; Conformist; PL\nзоны и парковки
+pricing --> discovery : U → D; Conformist; PL\nсправочные тарифные предложения
+geo --> rental : U → D; Customer/Supplier; OHS+PL\nверсионированное решение о парковке
+pricing --> rental : U → D; Customer/Supplier; OHS+PL\nнеизменяемые условия цены
+rental --> billing : U → D; Customer/Supplier; PL\nоснование и сумма начисления
+billing --> rental : U → D; Customer/Supplier; PL\nавторизация и результат списания
+customer --> notification : U → D; Customer/Supplier; PL\nполучатель, OTP и срок доставки
+rental --> notification : U → D; Customer/Supplier; PL\nсведения о завершении поездки
+billing --> notification : U → D; Customer/Supplier; PL\nсведения об оплате или долге
+psp --> billing : U → D; ACL в Billing\nперевод статусов платёжного API
+device --> fleet : U → D; ACL во Fleet\nперевод команд, ACK и телеметрии
+sms --> notification : U → D; ACL в Notification\nстатусы доставки SMS
+email --> notification : U → D; ACL в Notification\nстатусы доставки email
+s3 --> rental : U → D; ACL в Photo Evidence\nключи, версии и проверка объектов
+legend bottom
+Стрелка U → D: upstream (поставщик модели/контракта) → downstream (потребитель).
+Это семантическая зависимость, а не направление каждого сетевого вызова.
+Customer/Supplier — согласуемый контракт поставщика и потребителя.
+OHS — Open Host Service, публичный API контекста; PL — Published Language, версионированный язык API/событий.
+Conformist — потребитель принимает опубликованную модель фактов поставщика.
+ACL — Anti-Corruption Layer, перевод внешней модели внутри потребителя.
+A/B/C — команды-владельцы; серые узлы — внешние контракты, S3 не бизнес-контекст.
+Встречные стрелки Rental/Billing — разные контракты начислений и платёжных результатов.
+endlegend
 @enduml

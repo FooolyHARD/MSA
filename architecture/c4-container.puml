@@ -1,90 +1,102 @@
 @startuml
+!include vendor/C4-PlantUML/C4_Component.puml
 skinparam backgroundColor #FFFFFF
-title C4 — C2 Containers
-left to right direction
 skinparam shadowing false
-skinparam linetype polyline
-skinparam nodesep 100
-skinparam ranksep 180
-skinparam padding 20
-skinparam defaultFontSize 16
-skinparam ArrowFontSize 14
-skinparam packagePadding 35
-actor "Арендатор / оператор\n[Person]" as user
-rectangle "PSP\n[External System]" as psp #EEEEEE
-rectangle "Устройства\n[External System]" as devices #EEEEEE
-package "Платформа аренды самокатов [Software System]" {
- rectangle "Клиентское приложение / Admin UI\n[Container: UI]" as ui #DCEBFF
- rectangle "API Gateway [A]\n[Container: reverse proxy]\nМаршрутизация, лимиты, проверка токена" as gateway #DCEBFF
- rectangle "Customer Service [A]\n[Container: application]\nПрофиль, аутентификация и допуск" as customer #DCEBFF
- rectangle "Rental Service [A]\n[Container: application]\nПоездки, штрафы, saga" as rental #DCEBFF
- rectangle "Fleet Service [B]\n[Container: application]\nРезервы, телеметрия, ACL устройств" as fleet #DCEBFF
- rectangle "Discovery Service [B]\n[Container: application]\nГеопоиск по проекции" as discovery #DCEBFF
- rectangle "Geo Service [B]\n[Container: application]\nВерсионированные зоны" as geo #DCEBFF
- rectangle "Pricing Service [C]\n[Container: application]\nТарифы и котировки" as pricing #DCEBFF
- rectangle "Billing Service [C]\n[Container: application]\nПлатежи, долг, ACL PSP" as billing #DCEBFF
- queue "Kafka [B — эксплуатация]\n[Container: message broker]\nКоманды saga, факты, проекции" as kafka #FFF0CC
- database "Customer DB\n[Container: private database]\nUser, допуск" as customerdb
- database "Rental DB\n[Container: private database]\nTrip, Fine, saga, снимки" as rentaldb
- database "Fleet DB / telemetry store\n[Container: private data store]\nScooter, Location, резерв, команды" as fleetdb
- database "Discovery DB\n[Container: private geospatial store]\nПоисковая проекция" as discoverydb
- database "Geo DB\n[Container: private database]\nGeofence, версии" as geodb
- database "Pricing DB\n[Container: private database]\nTariff, Quote" as pricingdb
- database "Billing DB\n[Container: private database]\nPayment, долг, журнал" as billingdb
+skinparam nodesep 65
+skinparam ranksep 100
+LAYOUT_LEFT_RIGHT()
+
+Person(rider, "Арендатор", "Пользователь приложения")
+Person(operator, "Оператор", "Сотрудник поддержки и эксплуатации")
+System_Ext(yookassa, "ЮKassa", "Платежи и возвраты")
+System_Ext(devices, "Устройства самокатов", "Замок и телеметрия")
+System_Ext(s3, "S3-совместимое хранилище", "Приватный bucket фотографий")
+System_Ext(sms, "SMS-провайдер", "Доставляет SMS")
+System_Ext(email, "Email-провайдер", "Доставляет письма")
+System_Boundary(platform, "Платформа аренды самокатов") {
+ Container(mobile, "Мобильное приложение", "Flutter / Dart", "Карта, поездка, камера, оплата")
+ Container(admin, "Панель оператора", "React / TypeScript", "Парк, тарифы, зоны и поддержка")
+ Container(gateway, "API Gateway [A]", "Envoy", "Маршрутизация, токены и лимиты")
+ Container(customer, "Customer Service [A]", "Java 21 / Spring Boot", "Пользователи, допуски, сессии и OTP")
+ ContainerDb(customerdb, "Customer DB", "PostgreSQL", "User, Eligibility, Session, OTP; только владелец")
+ Container(fleet, "Fleet Service [B]", "Java 21 / Spring Boot", "Парк, резерв, команды замку и телеметрия")
+ ContainerDb(fleetdb, "Fleet DB", "PostgreSQL / telemetry", "Scooter, Location, Reservation; только владелец")
+ Container(discovery, "Discovery Service [B]", "Java 21 / Spring Boot", "Геопоиск, фильтрация, карточки и парковки")
+ ContainerDb(discoverydb, "Discovery DB", "PostGIS / Redis", "геопроекция и индекс; только владелец")
+ Container(rental, "Rental Service [A]", "Java 21 / Spring Boot", "Поездки, saga, штрафы и метаданные фотографий")
+ ContainerDb(rentaldb, "Rental DB", "PostgreSQL", "Trip, Fine, Photo, Saga; только владелец")
+ Container(pricing, "Pricing Service [C]", "Java 21 / Spring Boot", "Тарифы, версии и котировки")
+ ContainerDb(pricingdb, "Pricing DB", "PostgreSQL", "Tariff, Quote; только владелец")
+ Container(billing, "Billing Service [C]", "Java 21 / Spring Boot", "Платежи, возвраты, долг и ACL ЮKassa")
+ ContainerDb(billingdb, "Billing DB", "PostgreSQL", "Payment, Refund, Ledger; только владелец")
+ Container(geo, "Geo Service [B]", "Java 21 / Spring Boot", "Версионированные зоны и правила парковки")
+ ContainerDb(geodb, "Geo DB", "PostGIS", "Geofence, PolicyVersion; только владелец")
+ Container(notification, "Notification Service [A]", "Java 21 / Spring Boot", "Шаблоны, доставка SMS/email и повторы")
+ ContainerDb(notificationdb, "Notification DB", "PostgreSQL", "Notification, DeliveryAttempt; только владелец")
+ ContainerQueue(kafka, "Kafka [B]", "Apache Kafka", "Команды saga, доменные факты и проекции")
 }
-' Невидимые связи фиксируют колонки сервисов и их хранилищ.
-customer -[hidden]down-> rental
-rental -[hidden]down-> fleet
-fleet -[hidden]down-> discovery
-discovery -[hidden]down-> geo
-geo -[hidden]down-> pricing
-pricing -[hidden]down-> billing
-customerdb -[hidden]down-> rentaldb
-rentaldb -[hidden]down-> fleetdb
-fleetdb -[hidden]down-> discoverydb
-discoverydb -[hidden]down-> geodb
-geodb -[hidden]down-> pricingdb
-pricingdb -[hidden]down-> billingdb
-billingdb -[hidden]right-> kafka
-user --> ui : Использует
-ui --> gateway : HTTPS / REST
-gateway --> customer : REST: профиль, вход
-gateway --> rental : REST: поездка, штрафы
-gateway --> fleet : REST: управление\nпарком
-gateway --> discovery : REST: карта
-gateway --> geo : REST: управление\nзонами
-gateway --> pricing : REST: тарифы
-gateway --> billing : REST: история, возвраты
-rental -[norank]-> fleet : REST: резерв / продление
-rental -[norank]-> pricing : REST: котировка\nили локальная версия
-rental -[norank]-> geo : REST: проверка\nили локальная версия
-rental -[norank]-> customer : REST: допуск\nесли проекция несвежая
-customer --> customerdb : SQL: собственные данные
-rental --> rentaldb : SQL: собственные данные
-fleet --> fleetdb : Собственные записи / чтения
-discovery --> discoverydb : Геозапросы / проекция
-geo --> geodb : SQL / геозапросы
-pricing --> pricingdb : SQL: собственные данные
-billing --> billingdb : SQL: собственные данные
-customer -[norank]-> kafka : Допуски
-pricing -[norank]-> kafka : Версии тарифов
-geo -[norank]-> kafka : Версии зон
-rental -[norank]-> kafka : Команды замку и оплате;\nначисления
-kafka -[norank]-> rental : Подтверждения; версии;\nтелеметрия; допуски
-fleet -[norank]-> kafka : Состояние, координаты,\nрезультаты команд
-kafka -[norank]-> fleet : Открыть / закрыть / освободить
-billing -[norank]-> kafka : Результаты авторизации / оплаты
-kafka -[norank]-> billing : Авторизация / списание / отмена;\nначисления
-kafka -[norank]-> discovery : Состояния, координаты, зоны
-fleet --> devices : MQTT/TLS: команды
-devices --> fleet : MQTT/TLS: ACK, телеметрия
-billing --> psp : HTTPS: авторизация / списание / сверка
-psp --> billing : HTTPS: подписанный webhook
-legend bottom
-C2 показывает контейнеры, их назначение, технологии и физическое направление обращений.
-A/B/C — команды-владельцы. Приватные БД недоступны соседним сервисам.
-Outbox/inbox — внутренние таблицы/обработчики сервисов, не отдельные сервисы.
-Входящий webhook проходит защищённый ingress Billing; Gateway не оркестрирует saga.
-Реплики, балансировщики и failover — уровень deployment, здесь не показаны.
-endlegend
+Rel(rider, mobile, "Управляет поездкой и камерой")
+Rel(operator, admin, "Администрирует и решает инциденты")
+Rel(mobile, gateway, "Вызывает клиентские API", "HTTPS / REST")
+Rel(admin, gateway, "Вызывает административные API", "HTTPS / REST")
+Rel(gateway, customer, "Маршрутизирует запросы", "HTTPS / REST")
+Rel(customer, customerdb, "Читает и изменяет собственные данные", "SQL")
+Rel(gateway, fleet, "Маршрутизирует запросы", "HTTPS / REST")
+Rel(fleet, fleetdb, "Читает и изменяет собственные данные", "SQL")
+Rel(gateway, discovery, "Маршрутизирует запросы", "HTTPS / REST")
+Rel(discovery, discoverydb, "Читает и изменяет собственные данные", "SQL")
+Rel(gateway, rental, "Маршрутизирует запросы", "HTTPS / REST")
+Rel(rental, rentaldb, "Читает и изменяет собственные данные", "SQL")
+Rel(gateway, pricing, "Маршрутизирует запросы", "HTTPS / REST")
+Rel(pricing, pricingdb, "Читает и изменяет собственные данные", "SQL")
+Rel(gateway, billing, "Маршрутизирует запросы", "HTTPS / REST")
+Rel(billing, billingdb, "Читает и изменяет собственные данные", "SQL")
+Rel(gateway, geo, "Маршрутизирует запросы", "HTTPS / REST")
+Rel(geo, geodb, "Читает и изменяет собственные данные", "SQL")
+Rel(gateway, notification, "Маршрутизирует запросы уведомлений", "HTTPS / REST")
+Rel(notification, notificationdb, "Читает и изменяет собственные данные", "SQL")
+Rel(customer, kafka, "Публикует допуски и запросы OTP", "Kafka")
+Rel(pricing, kafka, "Публикует версии тарифов", "Kafka")
+Rel(geo, kafka, "Публикует версии зон", "Kafka")
+Rel(rental, fleet, "Резервирует самокат и продлевает lease", "HTTPS / REST")
+Rel(rental, customer, "Проверяет допуск при несвежей проекции", "HTTPS / REST")
+Rel(rental, pricing, "Получает котировку при необходимости", "HTTPS / REST")
+Rel(rental, geo, "Проверяет парковку при необходимости", "HTTPS / REST")
+Rel(rental, kafka, "Публикует команды замку и оплате; факты поездки", "Kafka")
+Rel(kafka, rental, "Доставляет подтверждения, правила и телеметрию", "Kafka")
+Rel(fleet, kafka, "Публикует состояния, координаты и ACK", "Kafka")
+Rel(kafka, fleet, "Доставляет команды замку и освобождения резерва", "Kafka")
+Rel(kafka, discovery, "Обновляет проекции парка, зон и тарифов", "Kafka")
+Rel(billing, kafka, "Публикует статусы оплаты и запросы уведомлений", "Kafka")
+Rel(kafka, billing, "Доставляет платёжные команды и начисления", "Kafka")
+Rel(kafka, notification, "Доставляет запросы OTP и уведомлений", "Kafka")
+Rel(notification, kafka, "Публикует результаты доставки", "Kafka")
+Rel(notification, sms, "Отправляет SMS", "HTTPS API")
+Rel(notification, email, "Отправляет email", "HTTPS API")
+Rel(sms, notification, "Сообщает статус доставки", "HTTPS webhook")
+Rel(email, notification, "Сообщает статус доставки", "HTTPS webhook")
+Rel(billing, yookassa, "Авторизует, списывает, возвращает и сверяет", "HTTPS API v3")
+Rel(yookassa, billing, "Сообщает статус; Billing перепроверяет API", "HTTPS webhook")
+Rel(fleet, devices, "Отправляет команды замку", "MQTT/TLS")
+Rel(devices, fleet, "Передаёт подтверждения и координаты", "MQTT/TLS")
+Rel(rental, s3, "Выдаёт ссылки, проверяет и удаляет объекты", "S3 API / HTTPS")
+Rel(mobile, s3, "Загружает фото по presigned URL", "HTTPS PUT")
+Rel(mobile, yookassa, "Подтверждает платёж по данным Billing", "HTTPS / redirect")
+Rel(admin, s3, "Читает фото по временной ссылке Rental", "HTTPS GET")
+Lay_D(customer, fleet)
+Lay_D(customerdb, fleetdb)
+Lay_D(fleet, discovery)
+Lay_D(fleetdb, discoverydb)
+Lay_D(discovery, rental)
+Lay_D(discoverydb, rentaldb)
+Lay_D(rental, pricing)
+Lay_D(rentaldb, pricingdb)
+Lay_D(pricing, billing)
+Lay_D(pricingdb, billingdb)
+Lay_D(billing, geo)
+Lay_D(billingdb, geodb)
+Lay_D(geo, notification)
+Lay_D(geodb, notificationdb)
+
+SHOW_LEGEND()
 @enduml

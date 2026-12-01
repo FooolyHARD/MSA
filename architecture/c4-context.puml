@@ -1,16 +1,31 @@
 @startuml
-title C4 — C1
-left to right direction
+!include vendor/C4-PlantUML/C4_Component.puml
+skinparam backgroundColor #FFFFFF
 skinparam shadowing false
-actor "Арендатор\n[Person]" as user
-actor "Оператор\n[Person]" as operator
-rectangle "Платформа аренды самокатов\n[Software System]\nПоиск, поездки, тарифы, оплата и геозоны" as system #DCEBFF
-rectangle "Платёжный провайдер (PSP)\n[External Software System]\nЭквайринг и возвраты" as psp #EEEEEE
-rectangle "Бортовые устройства самокатов\n[External System]\nЗамок и телеметрия" as device #EEEEEE
-user --> system : Ищет, начинает и завершает поездку\nHTTPS через приложение
-operator --> system : Управляет парком, зонами, тарифами\nHTTPS через административный UI
-system --> psp : Авторизация, списание, возврат\nHTTPS API
-psp --> system : Подтверждение результата\nHTTPS webhook
-system --> device : Управляет замком\nMQTT/TLS
-device --> system : Подтверждает команды, сообщает позицию\nMQTT/TLS
+skinparam nodesep 65
+skinparam ranksep 100
+LAYOUT_LEFT_RIGHT()
+
+Person(rider, "Арендатор", "Ищет самокат, совершает поездку и фотографирует парковку")
+Person(operator, "Оператор", "Управляет парком и завершает проблемные поездки")
+System(platform, "Платформа аренды самокатов", "Поиск, поездки, тарифы, оплата и уведомления")
+System_Ext(yookassa, "ЮKassa", "Авторизация, списание и возврат платежей")
+System_Ext(devices, "Устройства самокатов", "Замок, координаты и телеметрия")
+System_Ext(s3, "S3-совместимое объектное хранилище", "Приватные фотографии завершения поездок")
+System_Ext(sms, "SMS-провайдер", "Доставка одноразовых кодов и сообщений на телефон")
+System_Ext(email, "Email-провайдер", "Доставка писем о поездках и оплате")
+Rel(rider, platform, "Ищет, арендует и завершает поездку", "HTTPS")
+Rel(operator, platform, "Настраивает правила и разбирает инциденты", "HTTPS")
+Rel(platform, yookassa, "Создаёт, подтверждает и сверяет платежи", "HTTPS API v3")
+Rel(yookassa, platform, "Сообщает об изменении статуса платежа", "HTTPS webhook")
+Rel(platform, devices, "Открывает и закрывает замок", "MQTT/TLS")
+Rel(devices, platform, "Передаёт координаты и подтверждения", "MQTT/TLS")
+Rel(platform, s3, "Хранит фотографии и проверяет объекты", "S3 API / HTTPS")
+Rel(rider, s3, "Загружает фото по временной ссылке платформы", "HTTPS PUT")
+Rel(platform, sms, "Заказывает отправку SMS", "HTTPS API")
+Rel(platform, email, "Заказывает отправку email", "HTTPS API")
+Rel(sms, rider, "Доставляет код или уведомление", "SMS")
+Rel(email, rider, "Доставляет письмо о поездке или платеже", "Email")
+
+SHOW_LEGEND()
 @enduml
